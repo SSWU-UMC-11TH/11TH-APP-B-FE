@@ -1,4 +1,4 @@
-/// 로그인 요청 body (POST /v7/auth/login)
+/// 로그인 요청 body (POST /v8/auth/login)
 class LoginRequest {
   const LoginRequest({required this.email, required this.password});
 

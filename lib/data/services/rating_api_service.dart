@@ -36,13 +36,13 @@ class RatingApiService {
 
   /// 공개 조회: 직접 배열, 토큰 없음 (memberId path 유지)
   Future<List<RatingDto>> fetchMemberRatings(int memberId) async {
-    final response = await _publicDio.get('/v7/members/$memberId/ratings');
+    final response = await _publicDio.get('/v8/members/$memberId/ratings');
     return parseRatingList(response.data);
   }
 
-  /// POST /v7/ratings — body와 path에 memberId가 없습니다. Authorization 헤더로 식별합니다.
+  /// POST /v8/ratings — body와 path에 memberId가 없습니다. Authorization 헤더로 식별합니다.
   Future<RatingDto> createRating(CreateRatingRequest request) async {
-    final response = await _authDio.post('/v7/ratings', data: request.toJson());
+    final response = await _authDio.post('/v8/ratings', data: request.toJson());
     return parseRatingResult(response.data);
   }
 
@@ -54,7 +54,7 @@ class RatingApiService {
     String? comment,
   }) async {
     final response = await _authDio.patch(
-      '/v7/ratings/$ratingId',
+      '/v8/ratings/$ratingId',
       data: UpdateRatingRequest(score: score, comment: comment).toJson(),
     );
     return parseRatingResult(response.data);
@@ -62,7 +62,7 @@ class RatingApiService {
 
   /// v7 삭제 성공은 204가 아니라 result가 null인 200 응답입니다.
   Future<void> deleteRating(int ratingId) async {
-    final response = await _authDio.delete('/v7/ratings/$ratingId');
+    final response = await _authDio.delete('/v8/ratings/$ratingId');
     if (response.statusCode != 200) {
       throw StateError('예상하지 못한 삭제 응답: ${response.statusCode}');
     }

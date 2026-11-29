@@ -7,7 +7,7 @@ int validateServerScore(double value) {
   return value.toInt();
 }
 
-/// 평점 등록 요청 body (POST /v6/members/{memberId}/ratings)
+/// 평점 등록 요청 body (POST /v8/members/{memberId}/ratings)
 class CreateRatingRequest {
   const CreateRatingRequest({
     required this.movieId,
@@ -28,7 +28,7 @@ class CreateRatingRequest {
       };
 }
 
-/// 평점 수정 요청 body (PATCH /v6/members/{memberId}/ratings/{ratingId})
+/// 평점 수정 요청 body (PATCH /v8/members/{memberId}/ratings/{ratingId})
 ///
 /// comment를 생략하면 서버가 기존 후기를 null로 덮으므로
 /// score와 comment를 항상 명시적으로 보냅니다. (null = 코멘트 삭제 의도)

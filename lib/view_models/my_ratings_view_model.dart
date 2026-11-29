@@ -93,7 +93,7 @@ class MyRatingsViewModel extends ChangeNotifier {
     throw RatingActionException(errorMessage);
   }
 
-  /// PATCH /v7/ratings/{ratingId}: score·comment를 함께 보내고, result Rating으로 카드를 갱신합니다.
+  /// PATCH /v8/ratings/{ratingId}: score·comment를 함께 보내고, result Rating으로 카드를 갱신합니다.
   Future<void> updateRating({
     required int ratingId,
     required int score,
@@ -115,7 +115,7 @@ class MyRatingsViewModel extends ChangeNotifier {
     await load();
   }
 
-  /// DELETE /v7/ratings/{ratingId}: 200 + result null
+  /// DELETE /v8/ratings/{ratingId}: 200 + result null
   Future<void> deleteRating(int ratingId) async {
     final sessionVersion = _auth.sessionVersion;
     try {
