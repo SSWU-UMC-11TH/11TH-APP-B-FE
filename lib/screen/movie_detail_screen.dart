@@ -3,7 +3,9 @@ import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 import 'package:provider/provider.dart';
 
 import '../data/services/rating_api_service.dart';
+import '../view_models/favorite_detail_view_model.dart';
 import '../view_models/movie_detail_view_model.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/rating_dialog.dart';
 
 class MovieDetailScreen extends StatefulWidget {
@@ -14,7 +16,16 @@ class MovieDetailScreen extends StatefulWidget {
 }
 
 class _MovieDetailScreenState extends State<MovieDetailScreen> {
-  bool isFavorite = false;
+  // 9주차: 3주차의 mock 즐겨찾기 상태(bool isFavorite)는 제거하고 서버 값을 씁니다.
+
+  @override
+  void initState() {
+    super.initState();
+    // 화면이 처음 만들어질 때 서버의 즐겨찾기 여부를 한 번 조회합니다. (build에서는 조회 X)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<FavoriteDetailViewModel>().load();
+    });
+  }
 
   Future<void> _onRatePressed() async {
     // Dialog가 떠 있는 동안 화면이 다시 그려져도 같은 ViewModel을 쓰도록 미리 잡아 둡니다.
@@ -72,12 +83,29 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              movie.title,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            // 제목·정보 텍스트 오른쪽에 북마크(즐겨찾기) 버튼을 둡니다.
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        movie.title,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(year, style: TextStyle(color: Colors.grey[600])),
+                    ],
+                  ),
+                ),
+                const FavoriteButton(),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(year, style: TextStyle(color: Colors.grey[600])),
             const SizedBox(height: 12),
             // 읽기 전용 별점 표시 (TMDB 평균)
             Row(
@@ -102,42 +130,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               style: const TextStyle(fontSize: 16),
             ),
             const SizedBox(height: 32),
-            Row(
-              children: [
-                // 즐겨찾기 버튼 및 Snackbar
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() {
-                        isFavorite = !isFavorite;
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            isFavorite ? '즐겨찾기에 추가되었습니다.' : '즐겨찾기에서 삭제되었습니다.',
-                          ),
-                          duration: const Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                    icon: Icon(
-                      isFavorite ? Icons.bookmark : Icons.bookmark_border,
-                    ),
-                    label: Text(isFavorite ? '즐겨찾기 해제' : '즐겨찾기'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // 평점 남기기: 로그인 토큰으로 등록합니다. (보호 화면이라 로그인 상태에서만 진입)
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: viewModel.submitStatus != SubmitStatus.submitting
-                        ? _onRatePressed
-                        : null,
-                    icon: const Icon(Icons.star),
-                    label: const Text('평점 남기기'),
-                  ),
-                ),
-              ],
+            // 평점 남기기: 왼쪽 즐겨찾기 버튼이 빠졌으므로 전체 너비를 사용합니다.
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: viewModel.submitStatus != SubmitStatus.submitting
+                    ? _onRatePressed
+                    : null,
+                icon: const Icon(Icons.star),
+                label: const Text('평점 남기기'),
+              ),
             ),
           ],
         ),
