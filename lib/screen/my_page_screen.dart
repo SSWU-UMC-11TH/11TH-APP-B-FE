@@ -128,34 +128,17 @@ class MyPageScreen extends StatelessWidget {
             const SizedBox(height: 16),
 
             // 내가 등록한 평점 진입 행
-            InkWell(
-              borderRadius: BorderRadius.circular(16),
+            _MenuRow(
+              label: '내가 등록한 평점',
               onTap: () => context.push('/my/ratings'),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 18,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE0DCEB)),
-                ),
-                child: const Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '내가 등록한 평점',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    Icon(Icons.chevron_right, color: Color(0xFF6750A4)),
-                  ],
-                ),
-              ),
+            ),
+            const SizedBox(height: 12),
+
+            // 9주차: 내 즐겨찾기 진입 행 (내가 등록한 평점 아래)
+            // 내 정보(member)가 준비된 뒤에만 활성화합니다.
+            _MenuRow(
+              label: '내 즐겨찾기',
+              onTap: member == null ? null : () => context.push('/my/favorites'),
             ),
             const SizedBox(height: 28),
 
@@ -213,6 +196,49 @@ class MyPageScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 마이페이지의 화면 이동 행 (내가 등록한 평점, 내 즐겨찾기)
+class _MenuRow extends StatelessWidget {
+  const _MenuRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFE0DCEB)),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: enabled ? Colors.black : Colors.black38,
+                ),
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              color: enabled ? const Color(0xFF6750A4) : Colors.black26,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

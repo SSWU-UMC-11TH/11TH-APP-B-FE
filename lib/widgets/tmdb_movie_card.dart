@@ -5,9 +5,13 @@ import '../data/models/tmdb_movie_dto.dart';
 import 'tmdb_poster_image.dart';
 
 class TmdbMovieCard extends StatelessWidget {
-  const TmdbMovieCard({super.key, required this.movie});
+  const TmdbMovieCard({super.key, required this.movie, this.onTap});
 
   final TmdbMovieDto movie;
+
+  /// 9주차: 상세에서 돌아온 뒤 목록을 갱신해야 하는 화면은 직접 이동을 처리합니다.
+  /// 없으면 기존처럼 상세로 push합니다.
+  final VoidCallback? onTap;
 
   String? get _year {
     final date = movie.releaseDate;
@@ -20,7 +24,8 @@ class TmdbMovieCard extends StatelessWidget {
     final year = _year;
 
     return GestureDetector(
-onTap: () => context.push('/movies/${movie.id}', extra: movie),      child: Column(
+      onTap: onTap ?? () => context.push('/movies/${movie.id}', extra: movie),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
