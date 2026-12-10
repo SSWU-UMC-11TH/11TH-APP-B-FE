@@ -83,7 +83,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (viewModel.submitStatus == SubmitStatus.success &&
         viewModel.createdMemberId != null) {
 
-      context.go('/movies');
+      context.go('/login');
       return;
     }
 
@@ -121,7 +121,9 @@ class _SignUpScreenState extends State<SignUpScreen> {
           centerTitle: true,
           automaticallyImplyLeading: false,
           leading: IconButton(
-            onPressed: viewModel.isSubmitting ? null : () => context.go('/'),
+            onPressed: viewModel.isSubmitting
+                ? null
+                : () => context.go('/login'),
             icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
           ),
 
@@ -605,7 +607,7 @@ class _LoginGuide extends StatelessWidget {
         ),
         TextButton(
           onPressed: () {
-            debugPrint('로그인 선택');
+            context.go('/login');
           },
           style: TextButton.styleFrom(
             minimumSize: Size.zero,
