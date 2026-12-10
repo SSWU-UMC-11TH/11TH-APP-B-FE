@@ -9,6 +9,44 @@ import '../data/models/tmdb_movie_dto.dart';
 import '../widgets/tmdb_poster_image.dart';
 import 'tmdb_movie_detail_screen.dart';
 
+import '../data/models/tmdb_genre_dto.dart';
+import '../data/services/tmdb_movie_service.dart';
+
+
+
+Future<void> _openMovieDetail(
+  BuildContext context,
+  TmdbMovieDto movie,
+) async {
+  final navigator = Navigator.of(context);
+  final movieService = context.read<TmdbMovieService>();
+
+  List<TmdbGenreDto> genres = [];
+
+  try {
+    // TMDB Genre API로 장르 목록 조회
+    genres = await movieService.fetchGenres();
+  } catch (error) {
+    // 장르 조회에 실패하더라도 영화 상세 화면은 표시
+    debugPrint(
+      '[홈 장르 조회 실패] ${error.runtimeType}',
+    );
+  }
+
+  // 비동기 요청 중 화면이 종료되었는지 확인
+  if (!navigator.mounted) return;
+
+  await navigator.push(
+    MaterialPageRoute<void>(
+      builder: (_) => TmdbMovieDetailScreen(
+        movie: movie,
+        genres: genres,
+      ),
+    ),
+  );
+}
+
+
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
@@ -238,6 +276,9 @@ class _FeaturedMovie extends StatelessWidget {
                           '[홈 추천 영화 상세 이동] '
                           'TMDB movieId: ${movie.id}',
                         );
+                      
+                        _openMovieDetail(context, movie);
+                      },
 
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -333,6 +374,9 @@ class _PopularMovies extends StatelessWidget {
                     '[홈 인기 영화 상세 이동] '
                     'TMDB movieId: ${movie.id}',
                   );
+
+                    _openMovieDetail(context, movie);
+                  },
 
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
