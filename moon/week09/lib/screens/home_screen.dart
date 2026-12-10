@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -37,7 +36,8 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    onPressed: () {},
+                    tooltip: '영화 검색',
+                    onPressed: () => context.push('/movies/search'),
                     icon: const Icon(Icons.search),
                   ),
                 ],
