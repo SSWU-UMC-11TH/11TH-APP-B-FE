@@ -48,50 +48,76 @@ class AuthViewModel extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  Future<void> login(String email, String password) async {
-    if (_disposed ||
-        storageCleanupInProgress ||
-        status == AuthStatus.authenticating) {
-      return;
-    }
-    final version = ++_sessionVersion;
-    status = AuthStatus.authenticating;
-    member = null;
-    memberStatus = MemberLoadStatus.idle;
-    sessionExpired = false;
-    message = null;
+  
+Future<void> login(String email, String password) async {
+  if (_disposed ||
+      storageCleanupInProgress ||
+      status == AuthStatus.authenticating) {
+    return;
+  }
+
+  final version = ++_sessionVersion;
+  status = AuthStatus.authenticating;
+  member = null;
+  memberStatus = MemberLoadStatus.idle;
+  sessionExpired = false;
+  message = null;
+  _notify();
+
+  LoginResult result;
+
+  // 1. 로그인 API 요청과 응답 처리
+  try {
+    result = await _authApi.login(
+      LoginRequest(email: email, password: password),
+    );
+  } on DioException catch (error) {
+    if (!_isCurrent(version)) return;
+
+    status = AuthStatus.signedOut;
+    message = apiErrorCode(error) == 'AUTH401_1'
+        ? '이메일 또는 비밀번호를 확인해 주세요.'
+        : '로그인 요청에 실패했어요. 잠시 후 다시 시도해 주세요.';
     _notify();
+    return;
+  } catch (_) {
+    if (!_isCurrent(version)) return;
+
+    status = AuthStatus.signedOut;
+    message = '로그인 응답을 처리하지 못했어요. 다시 시도해 주세요.';
+    _notify();
+    return;
+  }
+
+  if (!_isCurrent(version)) return;
+
+  // 2. 로그인 성공 후 토큰 저장
+  try {
+    final writing = _storage.saveAccessToken(result.accessToken);
+    _tokenWrite = writing;
 
     try {
-      final result = await _authApi.login(
-        LoginRequest(email: email, password: password),
-      );
-      if (!_isCurrent(version)) return;
-
-      final writing = _storage.saveAccessToken(result.accessToken);
-      _tokenWrite = writing;
-      try {
-        await writing;
-      } finally {
-        if (identical(_tokenWrite, writing)) {
-          _tokenWrite = null;
-        }
+      await writing;
+    } finally {
+      if (identical(_tokenWrite, writing)) {
+        _tokenWrite = null;
       }
-      if (!_isCurrent(version)) return;
-      status = AuthStatus.signedIn;
-    } on DioException catch (error) {
-      if (!_isCurrent(version)) return;
-      status = AuthStatus.signedOut;
-      message = apiErrorCode(error) == 'AUTH401_1'
-          ? '이메일 또는 비밀번호를 확인해 주세요.'
-          : '로그인 요청에 실패했어요. 잠시 후 다시 시도해 주세요.';
-    } catch (_) {
-      if (!_isCurrent(version)) return;
-      status = AuthStatus.signedOut;
-      message = '로그인 정보를 안전하게 저장하지 못했어요.';
     }
-    _notify();
+
+    if (!_isCurrent(version)) return;
+
+    status = AuthStatus.signedIn;
+    message = null;
+  } catch (_) {
+    if (!_isCurrent(version)) return;
+
+    status = AuthStatus.signedOut;
+    message = '로그인 정보를 안전하게 저장하지 못했어요.';
   }
+
+  _notify();
+}
+
 
   Future<void> restoreSession() async {
     if (_disposed || storageCleanupInProgress) return;
