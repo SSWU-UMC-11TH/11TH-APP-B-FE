@@ -27,13 +27,18 @@ class TmdbMovieDetailScreen extends StatefulWidget {
   final List<TmdbGenreDto> genres;
 
   @override
-  State<TmdbMovieDetailScreen> createState() => _TmdbMovieDetailScreenState();
+  State<TmdbMovieDetailScreen> createState() =>
+      _TmdbMovieDetailScreenState();
 }
 
 class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
   bool _isRatingDialogOpen = false;
 
-  late final FavoriteDetailViewModel _favoriteViewModel;
+  late final AuthViewModel _auth;
+  FavoriteDetailViewModel? _favoriteViewModel;
+
+  String? _activeAccountId;
+  int? _activeSessionVersion;
 
   TmdbMovieDto get movie => widget.movie;
 
@@ -41,21 +46,81 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
   void initState() {
     super.initState();
 
-    final auth = context.read<AuthViewModel>();
+    _auth = context.read<AuthViewModel>();
+    _auth.addListener(_onAuthChanged);
 
-    _favoriteViewModel = FavoriteDetailViewModel(
-      movieId: widget.movie.id,
-      favoriteApi: context.read<FavoriteApiService>(),
-      sessionGuard: context.read<SessionGuard>(),
-      accountId: auth.member?.email ?? '',
-    );
+    _syncFavoriteSession(rebuild: false);
+    _scheduleMemberLoad();
+  }
 
-    _favoriteViewModel.load();
+  void _scheduleMemberLoad() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      if (_auth.status == AuthStatus.signedIn &&
+          _auth.member == null &&
+          _auth.memberStatus == MemberLoadStatus.idle) {
+        _auth.loadMember();
+      }
+    });
+  }
+
+  void _onAuthChanged() {
+    if (!mounted) return;
+
+    _syncFavoriteSession();
+    _scheduleMemberLoad();
+  }
+
+  void _syncFavoriteSession({bool rebuild = true}) {
+    final signedIn = _auth.status == AuthStatus.signedIn &&
+        !_auth.storageCleanupInProgress;
+
+    final email = signedIn &&
+            _auth.memberStatus == MemberLoadStatus.success
+        ? _auth.member?.email
+        : null;
+
+    final accountId = email != null && email.isNotEmpty
+        ? email
+        : null;
+
+    final version = _auth.sessionVersion;
+
+    if (accountId == _activeAccountId &&
+        (accountId == null ||
+            version == _activeSessionVersion)) {
+      return;
+    }
+
+    _favoriteViewModel?.dispose();
+    _favoriteViewModel = null;
+
+    _activeAccountId = accountId;
+    _activeSessionVersion =
+        accountId == null ? null : version;
+
+    if (accountId != null) {
+      final vm = FavoriteDetailViewModel(
+        movieId: widget.movie.id,
+        favoriteApi: context.read<FavoriteApiService>(),
+        sessionGuard: context.read<SessionGuard>(),
+        accountId: accountId,
+      );
+
+      _favoriteViewModel = vm;
+      vm.load();
+    }
+
+    if (rebuild && mounted) {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
-    _favoriteViewModel.dispose();
+    _auth.removeListener(_onAuthChanged);
+    _favoriteViewModel?.dispose();
     super.dispose();
   }
 
@@ -64,10 +129,13 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
 
     final auth = context.read<AuthViewModel>();
 
-    if (auth.status != AuthStatus.signedIn || auth.storageCleanupInProgress) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('평점을 등록하려면 먼저 로그인해 주세요.')));
+    if (auth.status != AuthStatus.signedIn ||
+        auth.storageCleanupInProgress) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('평점을 등록하려면 먼저 로그인해 주세요.'),
+        ),
+      );
       return;
     }
 
@@ -129,6 +197,72 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
     }
   }
 
+  Widget _buildFavoriteControl() {
+    final vm = _favoriteViewModel;
+
+    if (vm != null) {
+      return ChangeNotifierProvider<FavoriteDetailViewModel>.value(
+        value: vm,
+        child: const FavoriteButton(),
+      );
+    }
+
+    if (_auth.status == AuthStatus.signedIn &&
+        _auth.memberStatus == MemberLoadStatus.error) {
+      return SizedBox(
+        width: 90,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.bookmark_border,
+              color: AppColors.primary,
+              size: 28,
+            ),
+            TextButton(
+              onPressed: () => _auth.loadMember(force: true),
+              child: const Text(
+                '다시 시도',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_auth.status == AuthStatus.signedIn) {
+      return const SizedBox(
+        width: 80,
+        height: 65,
+        child: Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppColors.primary,
+          ),
+        ),
+      );
+    }
+
+    return const SizedBox(
+      width: 80,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.bookmark_border,
+            color: AppColors.textSecondary,
+          ),
+          SizedBox(height: 6),
+          Text(
+            '로그인 필요',
+            style: TextStyle(fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final releaseDate = movie.releaseDate;
@@ -150,7 +284,10 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
         elevation: 0,
         leading: IconButton(
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back,
+            color: AppColors.textPrimary,
+          ),
         ),
         title: const Text(
           'Cinema Archive',
@@ -180,7 +317,8 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
             height: 48,
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: _isRatingDialogOpen ? null : _openRatingDialog,
+              onPressed:
+                  _isRatingDialogOpen ? null : _openRatingDialog,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: AppColors.white,
@@ -189,10 +327,16 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
                   borderRadius: BorderRadius.circular(24),
                 ),
               ),
-              icon: const Icon(Icons.rate_review_outlined, size: 18),
+              icon: const Icon(
+                Icons.rate_review_outlined,
+                size: 18,
+              ),
               label: const Text(
                 '평점 남기기',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
@@ -205,22 +349,30 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
             AspectRatio(
               aspectRatio: 1.25,
               child: TmdbPosterImage(
-                posterPath: movie.backdropPath ?? movie.posterPath,
+                posterPath:
+                    movie.backdropPath ?? movie.posterPath,
                 width: double.infinity,
                 height: double.infinity,
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+              padding: const EdgeInsets.fromLTRB(
+                16,
+                20,
+                16,
+                24,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                              CrossAxisAlignment.start,
                           children: [
                             Text(
                               movie.title,
@@ -236,17 +388,15 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
                               style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
+                                color:
+                                    AppColors.textSecondary,
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      ChangeNotifierProvider<FavoriteDetailViewModel>.value(
-                        value: _favoriteViewModel,
-                        child: const FavoriteButton(),
-                      ),
+                      _buildFavoriteControl(),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -256,8 +406,10 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
                         rating: (movie.voteAverage / 2)
                             .clamp(0.0, 5.0)
                             .toDouble(),
-                        itemBuilder: (_, _) =>
-                            const Icon(Icons.star, color: AppColors.primary),
+                        itemBuilder: (_, _) => const Icon(
+                          Icons.star,
+                          color: AppColors.primary,
+                        ),
                         itemCount: 5,
                         itemSize: 20,
                         unratedColor: AppColors.fieldBorder,
@@ -295,10 +447,12 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          backgroundColor: AppColors.statBackground,
+                          backgroundColor:
+                              AppColors.statBackground,
                           side: BorderSide.none,
                           padding: EdgeInsets.zero,
-                          visualDensity: VisualDensity.compact,
+                          visualDensity:
+                              VisualDensity.compact,
                         );
                       }).toList(),
                     ),
@@ -319,7 +473,9 @@ class _TmdbMovieDetailScreenState extends State<TmdbMovieDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    movie.overview.isEmpty ? '줄거리 정보가 없어요.' : movie.overview,
+                    movie.overview.isEmpty
+                        ? '줄거리 정보가 없어요.'
+                        : movie.overview,
                     style: const TextStyle(
                       fontSize: 14,
                       height: 1.7,
