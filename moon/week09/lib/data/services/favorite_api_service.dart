@@ -9,7 +9,13 @@ class FavoriteApiService {
 
   final Dio _dio;
 
-  // 즐겨찾기 등록: POST /v8/favorites
+  void _validateSuccess(bool isSuccess) {
+    if (!isSuccess) {
+      throw StateError('즐겨찾기 API 요청에 실패했습니다.');
+    }
+  }
+
+  // 즐겨찾기 등록
   Future<FavoriteResponseDto> addFavorite({
     required int movieId,
   }) async {
@@ -23,6 +29,8 @@ class FavoriteApiService {
       FavoriteResponseDto.fromJson,
     );
 
+    _validateSuccess(body.isSuccess);
+
     final result = body.result;
     if (result == null) {
       throw const FormatException('즐겨찾기 등록 응답이 비어 있습니다.');
@@ -31,7 +39,7 @@ class FavoriteApiService {
     return result;
   }
 
-  // 내 즐겨찾기 목록 조회: GET /v8/favorites
+  // 내 즐겨찾기 목록 조회
   Future<List<FavoriteResponseDto>> fetchMyFavorites() async {
     final response = await _dio.get('/v8/favorites');
 
@@ -42,11 +50,17 @@ class FavoriteApiService {
           .toList(),
     );
 
-    return body.result ?? const [];
+    _validateSuccess(body.isSuccess);
+
+    final result = body.result;
+    if (result == null) {
+      throw const FormatException('즐겨찾기 목록 응답이 비어 있습니다.');
+    }
+
+    return result;
   }
 
   // 특정 영화의 즐겨찾기 여부 조회
-  // GET /v8/favorites/{movieId}
   Future<FavoriteCheckDto> checkFavorite({
     required int movieId,
   }) async {
@@ -60,6 +74,8 @@ class FavoriteApiService {
       ),
     );
 
+    _validateSuccess(body.isSuccess);
+
     final result = body.result;
     if (result == null) {
       throw const FormatException('즐겨찾기 여부 응답이 비어 있습니다.');
@@ -68,10 +84,17 @@ class FavoriteApiService {
     return result;
   }
 
-  // 즐겨찾기 해제: DELETE /v8/favorites/{movieId}
+  // 즐겨찾기 해제
   Future<void> deleteFavorite({
     required int movieId,
   }) async {
-    await _dio.delete('/v8/favorites/$movieId');
+    final response = await _dio.delete('/v8/favorites/$movieId');
+
+    final body = CommonResponse<Object?>.fromJson(
+      response.data as Map<String, dynamic>,
+      (value) => value,
+    );
+
+    _validateSuccess(body.isSuccess);
   }
 }
