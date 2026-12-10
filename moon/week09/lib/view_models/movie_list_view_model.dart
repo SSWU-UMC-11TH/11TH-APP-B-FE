@@ -14,6 +14,9 @@ class MovieListViewModel extends ChangeNotifier {
   List<TmdbMovieDto> movies = const [];
   List<TmdbGenreDto> genres = const [];
 
+  bool isLoadingGenres = false;
+  bool genreLoadFailed = false;
+
   int? selectedGenreId;
   MovieListLoadStatus status = MovieListLoadStatus.idle;
   String? message;
@@ -26,6 +29,7 @@ class MovieListViewModel extends ChangeNotifier {
 
   int _requestVersion = 0;
   bool _disposed = false;
+  int _genreRequestVersion = 0;
 
   bool get isLoading => status == MovieListLoadStatus.loading;
 
@@ -38,7 +42,10 @@ class MovieListViewModel extends ChangeNotifier {
     return !_disposed && version == _requestVersion;
   }
 
-  // 첫 화면 진입 시 장르와 영화 1페이지 조회
+  bool _isGenreCurrent(int version) {
+    return !_disposed && version == _genreRequestVersion;
+  }
+
   Future<void> loadInitial() async {
     if (_disposed) return;
 
@@ -48,32 +55,66 @@ class MovieListViewModel extends ChangeNotifier {
     status = MovieListLoadStatus.loading;
     notifyListeners();
 
-    try {
-      final fetchedGenres = await _service.fetchGenres();
+    // 장르 조회 실패는 영화 조회 실패와 별도로 관리
+    await _loadGenres();
 
-      if (!_isCurrent(version)) return;
-
-      genres = fetchedGenres;
-    } catch (error) {
-      if (!_isCurrent(version)) return;
-
-      genres = const [];
-      debugPrint('[장르 목록 조회 오류] ${error.runtimeType}');
-    }
+    if (!_isCurrent(version)) return;
 
     await _loadFirstPage(version);
   }
 
-  // 장르 변경 시 목록을 비우고 1페이지부터 다시 조회
+  Future<void> _loadGenres() async {
+    if (_disposed || isLoadingGenres) return;
+
+    final version = ++_genreRequestVersion;
+
+    isLoadingGenres = true;
+    genreLoadFailed = false;
+    notifyListeners();
+
+    try {
+      final result = await _service.fetchGenres();
+
+      if (!_isGenreCurrent(version)) return;
+
+      genres = result;
+      genreLoadFailed = false;
+    } catch (error) {
+      if (!_isGenreCurrent(version)) return;
+
+      genres = const [];
+      genreLoadFailed = true;
+
+      debugPrint(
+        '[장르 목록 조회 오류] ${error.runtimeType}',
+      );
+    } finally {
+      if (_isGenreCurrent(version)) {
+        isLoadingGenres = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  // 장르 목록만 재조회하고 기존 영화와 페이지는 유지
+  Future<void> retryGenres() async {
+    if (_disposed || isLoadingGenres || !genreLoadFailed) {
+      return;
+    }
+
+    await _loadGenres();
+  }
+
+  // 장르 변경 시 영화 1페이지부터 다시 조회
   Future<void> selectGenre(int? genreId) async {
     if (_disposed) return;
 
-    if (selectedGenreId == genreId && status == MovieListLoadStatus.success) {
+    if (selectedGenreId == genreId &&
+        status == MovieListLoadStatus.success) {
       return;
     }
 
     selectedGenreId = genreId;
-
     final version = ++_requestVersion;
 
     _resetMovies();
@@ -83,20 +124,22 @@ class MovieListViewModel extends ChangeNotifier {
     await _loadFirstPage(version);
   }
 
-  // 첫 페이지 조회 실패 시 재시도
+  // 영화 첫 페이지 조회 실패 시 재시도
   Future<void> retry() async {
     if (_disposed || isLoading) return;
-
-    if (genres.isEmpty) {
-      await loadInitial();
-      return;
-    }
 
     final version = ++_requestVersion;
 
     _resetMovies();
     status = MovieListLoadStatus.loading;
     notifyListeners();
+
+    // 장르 조회가 실패했었다면 함께 복구 시도
+    if (genreLoadFailed && !isLoadingGenres) {
+      await _loadGenres();
+    }
+
+    if (!_isCurrent(version)) return;
 
     await _loadFirstPage(version);
   }
@@ -119,13 +162,11 @@ class MovieListViewModel extends ChangeNotifier {
       }
 
       movies = uniqueMovies.values.toList();
-
       totalPages = page.totalPages.clamp(0, 500).toInt();
       nextPage = 2;
 
       if (page.results.isEmpty) {
         totalPages = 1;
-        nextPage = 2;
       }
 
       status = movies.isEmpty
@@ -139,7 +180,9 @@ class MovieListViewModel extends ChangeNotifier {
       status = MovieListLoadStatus.error;
       message = '영화를 불러오지 못했어요. 다시 시도해 주세요.';
 
-      debugPrint('[영화 첫 페이지 조회 오류] ${error.runtimeType}');
+      debugPrint(
+        '[영화 첫 페이지 조회 오류] ${error.runtimeType}',
+      );
     }
 
     if (_isCurrent(version)) {
@@ -147,7 +190,7 @@ class MovieListViewModel extends ChangeNotifier {
     }
   }
 
-  // 기존 목록을 유지하면서 다음 페이지 추가
+  // 기존 목록 유지 + 다음 페이지 추가
   Future<void> loadMore() async {
     if (_disposed || isLoading || isLoadingMore || !hasMore) {
       return;
@@ -181,10 +224,9 @@ class MovieListViewModel extends ChangeNotifier {
 
       totalPages = page.totalPages.clamp(0, 500).toInt();
 
-      // 성공한 페이지에서만 다음 페이지 번호로 이동
+      // 성공한 경우에만 다음 페이지로 이동
       nextPage = requestedPage + 1;
 
-      // 빈 페이지가 도착하면 추가 요청 중단
       if (page.results.isEmpty) {
         totalPages = requestedPage;
       }
@@ -193,11 +235,12 @@ class MovieListViewModel extends ChangeNotifier {
     } catch (error) {
       if (!_isCurrent(version)) return;
 
-      // 실패했을 때 nextPage를 변경하지 않습니다.
-      // 따라서 다시 누르면 같은 페이지를 요청합니다.
+      // 페이지 번호를 유지하므로 같은 페이지 재시도 가능
       loadMoreError = '추가 영화 조회에 실패했습니다.';
 
-      debugPrint('[영화 추가 페이지 조회 오류] ${error.runtimeType}');
+      debugPrint(
+        '[영화 추가 페이지 조회 오류] ${error.runtimeType}',
+      );
     } finally {
       if (_isCurrent(version)) {
         isLoadingMore = false;
@@ -219,6 +262,7 @@ class MovieListViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _requestVersion++;
+    _genreRequestVersion++;
     super.dispose();
   }
 }
